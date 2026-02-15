@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Derpy Heroes RNG</title>
+<style>
+body{
+  background:#0f0f0f;
+  color:white;
+  font-family:Arial;
+  text-align:center;
+}
+
+button{
+  padding:10px 16px;
+  margin:5px;
+  font-size:15px;
+  cursor:pointer;
+}
+
+#result{
+  margin-top:20px;
+  font-size:26px;
+  min-height:150px;
+}
+
+.banner{
+  padding:6px 12px;
+  border-radius:8px;
+  font-weight:bold;
+  margin-bottom:10px;
+}
+
+#stats{
+  margin-top:10px;
+}
+
+#inventoryPanel{
+  display:none;
+  background:#1a1a1a;
+  padding:15px;
+  margin:20px auto;
+  width:90%;
+  max-width:900px;
+  max-height:500px;
+  overflow-y:auto;
+  border-radius:10px;
+  text-align:left;
+}
+
+.rarityTitle{
+  margin-top:15px;
+  font-weight:bold;
+  font-size:18px;
+}
+
+.locked{color:#444;}
+.unlocked{font-weight:bold;}
+
+#levelBox{
+  position:fixed;
+  right:20px;
+  top:20px;
+  width:200px;
+  background:#1f1f1f;
+  padding:10px;
+  border-radius:10px;
+}
+
+#xpBarContainer{
+  background:#333;
+  height:18px;
+  border-radius:6px;
+  margin-top:5px;
+  overflow:hidden;
+}
+
+#xpBar{
+  background:linear-gradient(to right,#00ffff,#00ff66);
+  height:100%;
+  width:0%;
+  transition:width 0.4s;
+}
+
+#levelUpFlash{
+  display:none;
+  color:yellow;
+  font-weight:bold;
+  margin-top:5px;
+}
+
+.rainbow{
+  animation:rainbow 2s linear infinite;
+}
+
+@keyframes rainbow{
+  0%{color:red}
+  20%{color:orange}
+  40%{color:yellow}
+  60%{color:green}
+  80%{color:blue}
+  100%{color:violet}
+}
+</style>
+</head>
+<body>
+
+<h1>🎲 Derpy Heroes RNG 🎲</h1>
+
+<button onclick="roll()">SPIN</button>
+<button onclick="toggleAuto()">AUTO</button>
+<button onclick="buyLuck()">BUY LUCK</button>
+<button onclick="toggleIndex()">INDEX</button>
+
+<div id="stats"></div>
+<div id="result">Click SPIN</div>
+<div id="inventoryPanel"></div>
+
+<div id="levelBox">
+Level: <span id="levelNum">1</span><br>
+XP: <span id="xpNum">0</span>/<span id="xpMax">100</span>
+<div id="xpBarContainer"><div id="xpBar"></div></div>
+<div id="levelUpFlash">LEVEL UP!</div>
+</div>
+
+<script>
+
+/* =============================
+   SAVE DATA
+============================= */
+
+let money = JSON.parse(localStorage.getItem("money")) || 0;
+let luck = JSON.parse(localStorage.getItem("luck")) || 0;
+let unlocked = JSON.parse(localStorage.getItem("unlocked")) || {};
+let evolutions = JSON.parse(localStorage.getItem("evolutions")) || {};
+let level = JSON.parse(localStorage.getItem("level")) || 1;
+let xp = JSON.parse(localStorage.getItem("xp")) || 0;
+
+function save(){
+  localStorage.setItem("money",money);
+  localStorage.setItem("luck",luck);
+  localStorage.setItem("unlocked",JSON.stringify(unlocked));
+  localStorage.setItem("evolutions",JSON.stringify(evolutions));
+  localStorage.setItem("level",level);
+  localStorage.setItem("xp",xp);
+}
+
+/* =============================
+   LEVEL SYSTEM
+============================= */
+
+function xpNeeded(){
+  if(level==1) return 100;
+  if(level==2) return 500;
+  return 1000;
+}
+
+function gainXP(amount){
+  if(level>=999) return;
+  xp+=amount;
+
+  while(xp>=xpNeeded() && level<999){
+    xp-=xpNeeded();
+    level++;
+    flashLevelUp();
+  }
+
+  if(level>=999){
+    xp=0;
+  }
+
+  save();
+  updateUI();
+}
+
+function flashLevelUp(){
+  let flash=document.getElementById("levelUpFlash");
+  flash.style.display="block";
+  setTimeout(()=>flash.style.display="none",1200);
+}
+
+/* =============================
+   RARITIES
+============================= */
+
+const rarities=[
+{name:"COMMON",chance:35,value:5,color:"#777"},
+{name:"UNCOMMON",chance:20,value:10,color:"#00cc66"},
+{name:"RARE",chance:15,value:25,color:"#66ccff"},
+{name:"SUPER RARE",chance:10,value:50,color:"#0099ff"},
+{name:"EPIC",chance:7,value:100,color:"#9900cc"},
+{name:"LEGENDARY",chance:5,value:250,color:"#ffcc00"},
+{name:"MYTHIC",chance:3,value:500,color:"#ff3333"},
+{name:"DERPROT GOD",chance:2,value:800,color:"#8b4513"},
+{name:"SECRET",chance:1,value:1200,color:"#000000"},
+{name:"OG",chance:0.8,value:1500,color:"#ff66cc"},
+{name:"COMIC",chance:0.7,value:1700,color:"#aaaaaa"},
+{name:"ISOTIC",chance:0.5,value:2000,color:"#ff8800"},
+{name:"NEGATIVE",chance:0.4,value:2300,color:"#ffffff"},
+{name:"GODLY",chance:0.3,value:3000,color:"#ff00ff"},
+{name:"ULTRA",chance:0.2,value:4000,color:"#ffd700"},
+{name:"EXOTIC",chance:0.1,value:10000,color:"#00e5ff"}
+];
+
+/* =============================
+   HERO LISTS
+   (EVERY SINGLE ONE INCLUDED)
+============================= */
+
+const characters = {
+
+/* --- COMMON --- */
+"COMMON":[
+"Hurley","Noobini Derpini","Darryl","Dave","Robertram","Derpmobile","Albert","Ketchup Man"
+],
+
+/* --- UNCOMMON --- */
+"UNCOMMON":[
+"Mustard Man","Underpants Man","Nicodemette","Ian","Finn","Patrisha","Daniella Doll","Trash Can Man","Margaret","Poopin","Jacober","Soda City","Los Derpinis","Noobini QB","Lil Derp","Heart Heart Fart","Ketchup and Mustard Man Duo"
+],
+
+/* --- RARE --- */
+"RARE":[
+"Derek","Spike","Rebeticus","Timmy","Timmy's Mom","Waffle","Grandpa Bozo","Supa Megatwon 6000","Gun Man","War-Le","Thomas"
+],
+
+/* --- SUPER RARE --- */
+"SUPER RARE":[
+"Ten","Roberta","Thomas Von Reciever","Dapub","Bobbette","Alfred","Ann","Cado","Fat Rat King","Toothpaste","Bow"
+],
+
+/* --- EPIC --- */
+"EPIC":[
+"Melvin","Heart Woman","Leo the Phone","Tony","Tilly","Tilly the Second","Potato Minion","That's Tough","Jamesella","Reggie","Olly","Caption Obvious","Gus","Kicker Gus","Emz","Steven","Bobby Bunny","Reindeer Melvin","Ping","Bethany"
+],
+
+/* --- LEGENDARY --- */
+"LEGENDARY":[
+"Joe","Cheese Car","Ziggini Zuns Bun","Adidas","Brent","Ruth","Stephanie","Harry Hammerhead","Rebecca","Randy","Gussette","Ralph","Samantha","Tim the Tree","Garo","Zephaniah","Betty","Lil Cheeker Mutant"
+],
+
+/* --- MYTHIC --- */
+"MYTHIC":[
+"Rowley","Leviticus","Skelly","BB Butt","Ed","Football Greg","That's Tough Sticker","Paul","Tim the Christmas Tree","Sam the Spider","Elon the Quarterback","Rob","George","Brandon","Gerald","Fredrick's 342 Sisters","King Hook","Poppy","Bannah","Holly","Derprotter Army","Derpy Heart","Terry","Zane","Clankensnow","Wise"
+],
+
+/* --- DERPROT GOD --- */
+"DERPROT GOD":[
+"Los Pavcitos","Madalyn","Los Derpcitos","Emmit","Brick","Cal","Greg","Pop rock Greg","Farty Marty","Derpy Dog","Los Otitos","Doug","Greggette","Fintan Forsale","Baron Buns-out","James Pond","Gordan","Jeff","Cranberry Greg","Daniel","Derpy Pumpkin","Los Gregcitos","Orlov","Greg's Rat","Yolly Yeti","Puke","Derp","Demiderp","Los Chocoderps","Gaming Greg","Jonathan","Dumb","Fredricka","Buck Teeth Man","Mike","Xavier","Sullivan","Drip","Rob Claus","Pung Claus","Pavlo","Walter","Snowman Daniel","Maximus","Harry Turd","Bernard","Will the Fart","Jerry the Jet Ski Dolphin","Moses the Muffin Man"
+],
+
+/* --- SECRET --- */
+"SECRET":[
+"Baleb","Noo My Job Application","Chatgpt","Jackary","Patriots 2026 Super Bowl","Sally the Seahawk","Los Cheeks","Los Derp Trios","Thomas's Train","LeEdit","Pavlo Condo","Jeff's Tank","Rezzerved","Esca the Glitched Computer","The Crack","Captain Wobble-pants","Bartholemew the Reff","Potato Man","Los Gussitos","Upsidownsy","Mary","Benjamin","Weak Weak","Nicodemus","Los Danielcitos","Mashed Potato Minion","Greg's Family","Noo My Bobs","Isaac","Chill Kitty","Elf Isaac","Ice Fishing Isaac","Isaac the Chicken","Isaac the Running back","Berry Bob","Light Greggette","Isaacary","Jimmy Side Quest Jameson","Clankenstein","2","Escaber","Fredrick","Cupid Fredrick","Baleb and Food","Labunbun","Santa Nicodemus","Grape James","Noo My AI","Karen","Los Mashitos","Al the Alien","Derp Derp Derp Sahur","Binky","Nacho Crackers","2026","Roofus","Los Smarties","Rolly Nolly","Danzella","Los Noo My Bobcitos","Zachary","Stuart","Number Man","Lincoln Tunnel","Booger","Derp Games Guard Terry","Cookie Ralph","Derpy Shark","Daniella","7 6","Derpy Entity","Jerry Stranger","Las Daniellas","Lineman Nicodemus","Las Hearts","Mo","Los 7 6","Derp and Drip Duo","Coach Muchacho","Los Jamesitos","Carlos","Doot Doot","Chef Cheese Curds","Steve Derp","Brock","Derpa Derpa","Leonardo","Sid the Snake","Captain Obvious","Seahawks and Patriots Duo","Los Carlcitos","Raspberry Greg","Ted Derp","The Pickle Jar","The Great Derp Reset","Rico Flordan","Los Clankenstein","Edna","Roofus Claus","Ralph James","Los Karitos","Tom the Turkey","Derpy Claus","Snowball Greg","Derpid","Uncle Greg","My Fruit","Derp Vader","Rob Claus and Pung Claus Duo","Derpy Jordan","Demogordan","Ketchup James and Mustard Bob Duo"
+],
+
+/* --- OG --- */
+"OG":[
+"My Fruit Hydra","Chosen Greg","Mashed Potato Man","Las Derp Sis","OG Frederick"
+],
+
+/* --- COMIC --- */
+"COMIC":[
+"Snow MPM","Vecnas the Second","James","Bob"
+],
+
+/* --- ISOTIC --- */
+"ISOTIC":[
+"Los Derp Bros","Reindeer Carlos","Lil Cheeker","Los Cheekos"
+],
+
+/* --- NEGATIVE --- */
+"NEGATIVE":[
+"King Derp","Buff Nicodemus"
+],
+
+/* --- GODLY --- */
+"GODLY":[
+"The Red Creator","The Green Creator"
+],
+
+/* --- ULTRA --- */
+"ULTRA":[
+"The Final Derp"
+],
+
+/* --- EXOTIC --- */
+"EXOTIC":[
+"Admin Army"
+]
+
+};
+
+/* =============================
+   GAME LOGIC
+============================= */
+
+function getEvolutionName(hero){
+  let evo = evolutions[hero] || 0;
+
+  if(!unlocked[hero]) return hero;
+  if(evo==0) return hero;
+  if(evo==1) return hero+" Mega";
+  if(evo==2) return hero+" Ultimate";
+  if(evo==3) return hero+" Boingoated";
+  if(evo>=4){
+    if(evo==4) return hero+" MAX";
+    return hero+" MAX "+(evo-4);
+  }
+}
+
+function getRandomRarity(){
+  let total=0;
+  for(let r of rarities){
+    total+=r.chance+(luck*0.05);
+  }
+
+  let roll=Math.random()*total;
+  let sum=0;
+
+  for(let r of rarities){
+    sum+=r.chance+(luck*0.05);
+    if(roll<=sum) return r;
+  }
+
+  return rarities[0];
+}
+
+function roll(){
+  gainXP(10);
+
+  let rarity=getRandomRarity();
+  let heroList=characters[rarity.name];
+  let hero=heroList[Math.floor(Math.random()*heroList.length)];
+
+  let shiny=Math.random()<0.05;
+  let rainbow=Math.random()<0.01;
+
+  if(!unlocked[hero]){
+    unlocked[hero]=true;
+  } else {
+    evolutions[hero]=(evolutions[hero]||0)+1;
+  }
+
+  let earned=rarity.value;
+  if(shiny) earned*=2;
+  if(rainbow) earned*=3;
+  earned+= (evolutions[hero]||0)*rarity.value*0.25;
+
+  money+=Math.floor(earned);
+
+  save();
+  updateUI();
+  buildIndex();
+
+  document.getElementById("result").innerHTML=
+    `<div class="banner" style="background:${rarity.color}">${rarity.name}</div>
+     ${getEvolutionName(hero)}
+     ${shiny?" ✨ SHINY":""}
+     ${rainbow?" 🌈 RAINBOW":""}
+     <br><small>+$${Math.floor(earned)}</small>`;
+}
+
+function buyLuck(){
+  let cost=100+luck*50;
+  if(money>=cost){
+    money-=cost;
+    luck++;
+    gainXP(100);
+    save();
+    updateUI();
+  }
+}
+
+let auto=false;
+let autoInt=null;
+
+function toggleAuto(){
+  auto=!auto;
+  if(auto){
+    autoInt=setInterval(roll,1000);
+  } else {
+    clearInterval(autoInt);
+  }
+}
+
+function toggleIndex(){
+  let p=document.getElementById("inventoryPanel");
+  p.style.display=p.style.display=="none"?"block":"none";
+  buildIndex();
+}
+
+function buildIndex(){
+  let panel=document.getElementById("inventoryPanel");
+  panel.innerHTML="";
+
+  for(let r of rarities){
+    let title=document.createElement("div");
+    title.className="rarityTitle";
+    title.style.color=r.color;
+    title.innerText=r.name;
+    panel.appendChild(title);
+
+    for(let hero of characters[r.name]){
+      let div=document.createElement("div");
+
+      if(unlocked[hero]){
+        div.className="unlocked";
+        div.innerText=getEvolutionName(hero);
+      } else {
+        div.className="locked";
+        div.innerText="???";
+      }
+
+      panel.appendChild(div);
+    }
+  }
+}
+
+function updateUI(){
+  document.getElementById("stats").innerText=
+    `Money: $${money} | Luck: ${luck}`;
+
+  document.getElementById("levelNum").innerText=level;
+  document.getElementById("xpNum").innerText=xp;
+  document.getElementById("xpMax").innerText=(level>=999?"MAX":xpNeeded());
+
+  let percent=(level>=999?100:(xp/xpNeeded()*100));
+  document.getElementById("xpBar").style.width=percent+"%";
+}
+
+updateUI();
+buildIndex();
+
+</script>
+</body>
+</html>
